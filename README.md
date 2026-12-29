@@ -77,11 +77,18 @@ Listens on http://localhost:4000.
 
 ```bash
 cd frontend
+cp .env.example .env   # points the frontend straight at the backend (see note below)
 npm run dev
 ```
 
-Opens on http://localhost:5173. The dev server proxies `/api/*` requests to
-`http://localhost:4000`.
+Opens on http://localhost:5173.
+
+> **Note:** `.env.example` sets `VITE_API_BASE_URL=http://localhost:4000` so
+> the frontend calls the backend directly (CORS is enabled on the backend for
+> this). Without that `.env` file, requests instead go through the Vite dev
+> proxy (configured in `vite.config.ts`), which **does not reliably forward a
+> client-aborted request** to the backend - so testing the "user cancels
+> mid-way" scenario through the browser needs the direct connection to work.
 
 ### Convenience: run worker + server + frontend together
 
@@ -96,22 +103,37 @@ npm run dev
 
 1. Open http://localhost:5173
 2. Enter a city, check-in date, and check-out date
-3. Submit — the form shows a loading state, then the cheapest hotel found
-   (name, price, supplier), or a clear error message on failure.
+3. Submit — the form shows a loading state (with a **Cancel** button) and
+   then the cheapest hotel found (name, price, supplier), or a clear error
+   message on failure.
 
 ### Triggering supplier scenarios manually
 
 The mock suppliers read magic tokens out of the `city` field so you can
-exercise specific behaviors end-to-end:
+exercise specific behaviors end-to-end. A token applies to **both**
+suppliers by default; suffix it with `_A` or `_B` to scope it to just one
+(e.g. `SLOW_B_CITY` makes only Supplier B slow).
 
 | City value           | Behavior                                                |
 |-----------------------|----------------------------------------------------------|
-| `ERROR_CITY`           | Supplier returns HTTP 500                                |
-| `EMPTY_CITY`           | Supplier returns an empty hotel list                      |
-| `SLOW_CITY`             | Supplier responds after 7s (triggers the workflow's 5s per-supplier cancellation) |
-| `TIMEOUT_CITY`         | Supplier never responds within a reasonable window         |
-| `FAIL_A_TWICE_CITY`    | Supplier A fails its first 2 requests, then succeeds (demonstrates the retry policy) |
+| `ERROR_CITY` / `ERROR_A_CITY` / `ERROR_B_CITY` | Supplier(s) return HTTP 500 |
+| `EMPTY_CITY` / `EMPTY_A_CITY` / `EMPTY_B_CITY` | Supplier(s) return an empty hotel list |
+| `SLOW_CITY` / `SLOW_A_CITY` / `SLOW_B_CITY` | Supplier(s) respond after 7s (triggers the workflow's 5s per-supplier cancellation) |
+| `TIMEOUT_CITY`         | Supplier(s) never respond within a reasonable window         |
+| `FAIL_A_TWICE_CITY` / `FAIL_B_TWICE_CITY` | That supplier fails its first 2 requests, then succeeds (demonstrates the retry policy) |
 | any other city         | Normal response with simulated network jitter              |
+
+**To test "user cancels mid-way" in the browser:** search a `SLOW_CITY` (or
+any token that takes a few seconds) and click **Cancel** while it's loading.
+This aborts the in-flight request via `AbortController`, which the backend
+detects (on `res`'s `close` event) and cancels the underlying Temporal
+workflow. Check http://localhost:8233 (Temporal's Web UI, started by
+`temporal server start-dev`) for that workflow - its status should be
+**Canceled**, with history showing `WorkflowExecutionCancelRequested` ->
+`WorkflowExecutionCanceled`. (This only works reliably if the frontend talks
+to the backend directly - see the `.env` note above - and only if you click
+Cancel within about 5 seconds, before the workflow's own per-supplier
+timeout resolves it on its own.)
 
 Tokens only need to appear as a substring of the city value (matched
 case-insensitively), e.g. `Paris_ERROR_CITY`.
@@ -203,3 +225,9 @@ subsequent runs.
   not responsive-tested beyond a simple centered layout.
 - Workflow IDs use random UUIDs, so there's no idempotency/dedup on repeated
   searches for the same city/dates.
+- Vite's dev proxy (used when `frontend/.env` is absent) does not reliably
+  propagate a client-aborted request to the backend, so testing mid-request
+  cancellation through the browser needs the frontend to call the backend
+  directly (see the `.env` note under "Running the app"). This is a dev-proxy
+  quirk, not a limitation of the workflow/cancellation logic itself - the
+  workflow test and a direct `curl --max-time` both cancel correctly.
