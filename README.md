@@ -121,6 +121,7 @@ suppliers by default; suffix it with `_A` or `_B` to scope it to just one
 | `SLOW_CITY` / `SLOW_A_CITY` / `SLOW_B_CITY` | Supplier(s) respond after 7s (triggers the workflow's 5s per-supplier cancellation) |
 | `TIMEOUT_CITY`         | Supplier(s) never respond within a reasonable window         |
 | `FAIL_A_TWICE_CITY` / `FAIL_B_TWICE_CITY` | That supplier fails its first 2 requests, then succeeds (demonstrates the retry policy) |
+| `TIE_CITY`             | Both suppliers return the same price (normally B is $10 cheaper) - demonstrates the deterministic tie-break in favor of Supplier A |
 | any other city         | Normal response with simulated network jitter              |
 
 **To test "user cancels mid-way" in the browser:** search a `SLOW_CITY` (or
