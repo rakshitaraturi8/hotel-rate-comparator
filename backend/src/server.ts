@@ -57,16 +57,16 @@ app.post('/api/search-hotels', async (req, res) => {
       /* workflow may have already completed */
     });
   };
-  req.on('close', onClose);
+  res.on('close', onClose);
 
   try {
     const result = await handle.result();
-    req.removeListener('close', onClose);
+    res.removeListener('close', onClose);
     if (!res.headersSent) {
       res.json(result);
     }
   } catch (err) {
-    req.removeListener('close', onClose);
+    res.removeListener('close', onClose);
     if (res.headersSent || clientDisconnected) {
       return;
     }
