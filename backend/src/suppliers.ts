@@ -80,9 +80,13 @@ function buildSupplierRouter(supplier: Supplier, priceOffset: number): Router {
       return res.json(hotelsForCity(city, priceOffset));
     }
 
+    // Both suppliers normally differ by priceOffset (B is $10 cheaper); this
+    // token makes both return identical prices, to exercise the tie-break.
+    const effectiveOffset = scenario.includes('TIE') ? 0 : priceOffset;
+
     // Default: small random jitter to simulate realistic network latency.
     await delay(Math.floor(Math.random() * 300));
-    return res.json(hotelsForCity(city, priceOffset));
+    return res.json(hotelsForCity(city, effectiveOffset));
   });
 
   return router;
